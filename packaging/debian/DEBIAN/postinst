@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APP_DIR="/opt/decklink-sdi-level"
+BIN_LINK="/usr/local/bin/sdi-level"
+
+# Build helper
+g++ -std=c++17 -O2 -pthread \
+  "${APP_DIR}/decklink_level.cpp" \
+  -I "${APP_DIR}/headers" \
+  -lDeckLinkAPI -ldl \
+  -o "${APP_DIR}/decklink_level"
+
+chmod 0755 "${APP_DIR}/decklink_level"
+chmod 0644 "${APP_DIR}/decklink_level.cpp"
+chmod 0644 "${APP_DIR}/sdi_level.py"  # doesn't need +x if we run python3 explicitly
+
+# Install launcher (no need to cd)
+cat > "${BIN_LINK}" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+exec /usr/bin/env python3 /opt/decklink-sdi-level/sdi_level.py "$@"
+EOF
+chmod 0755 "${BIN_LINK}"
+
+echo "decklink-sdi-level installed. Run: sdi-level"

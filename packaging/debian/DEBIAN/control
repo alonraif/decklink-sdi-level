@@ -1,0 +1,10 @@
+Package: decklink-sdi-level
+Version: 1.0.0
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: LiveU <noreply@liveu.tv>
+Depends: python3, g++, build-essential, libc6-dev
+Description: DeckLink 3G-SDI Level A/B toggle tool (Python + helper)
+ A small Python CLI that toggles SMPTE 3G-SDI Level A/B using Blackmagic DeckLink runtime.
+ 
