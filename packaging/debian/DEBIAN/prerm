@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
-rm -f /usr/local/bin/sdi-level
+rm -f /usr/local/bin/sdi-tools
 exit 0

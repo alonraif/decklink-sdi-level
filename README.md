@@ -1,6 +1,8 @@
 # decklink-sdi-level
 
-CLI tool to view and toggle SMPTE 3G-SDI output level (`A`/`B`) on Blackmagic DeckLink devices.
+CLI tool for Blackmagic DeckLink devices. Views and toggles SMPTE 3G-SDI output level
+(`A`/`B`), and selects what the SDI output shows at end of stream (black frame or
+freeze last frame).
 
 ## Repository layout
 
@@ -26,13 +28,13 @@ CLI tool to view and toggle SMPTE 3G-SDI output level (`A`/`B`) on Blackmagic De
 Expected output file:
 
 ```text
-dist/decklink-sdi-level_1.0.0_amd64.deb
+dist/decklink-sdi-level_1.1.0_amd64.deb
 ```
 
 ## Install
 
 ```bash
-sudo dpkg -i dist/decklink-sdi-level_1.0.0_amd64.deb
+sudo dpkg -i dist/decklink-sdi-level_1.1.0_amd64.deb
 ```
 
 If dependencies are missing:
@@ -46,7 +48,7 @@ sudo apt-get -f install
 Interactive tool:
 
 ```bash
-sdi-level
+sdi-tools
 ```
 
 Direct helper JSON commands:
@@ -55,7 +57,12 @@ Direct helper JSON commands:
 /opt/decklink-sdi-level/decklink_level list-json
 /opt/decklink-sdi-level/decklink_level toggle-json 0
 /opt/decklink-sdi-level/decklink_level toggle-all-json
+/opt/decklink-sdi-level/decklink_level set-idle-json 0 lastframe
+/opt/decklink-sdi-level/decklink_level set-idle-all-json black
 ```
+
+End-of-stream modes are `black` (output a black frame) and `lastframe` (hold the
+last frame that was played out).
 
 ## Uninstall
 

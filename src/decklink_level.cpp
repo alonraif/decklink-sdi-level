@@ -45,8 +45,10 @@ static void printUsage(const char* exe) {
     "Usage:\n"
     "  %s list-json\n"
     "  %s toggle-json <index>\n"
-    "  %s toggle-all-json\n",
-    exe, exe, exe
+    "  %s toggle-all-json\n"
+    "  %s set-idle-json <index> <black|lastframe>\n"
+    "  %s set-idle-all-json <black|lastframe>\n",
+    exe, exe, exe, exe, exe
   );
 }
 
@@ -151,6 +153,122 @@ static ToggleResult toggle_one_by_index(int wantedIndex) {
   return r;
 }
 
+// ---------- end-of-stream (idle) output ----------
+static const char* idleModeName(int64_t v) {
+  switch ((BMDIdleVideoOutputOperation)v) {
+    case bmdIdleVideoOutputBlack:     return "black";
+    case bmdIdleVideoOutputLastFrame: return "lastframe";
+    default:                          return "unknown";
+  }
+}
+
+static bool parseIdleMode(const char* s, int64_t* out) {
+  if (!s) return false;
+  if (std::strcmp(s, "black") == 0)     { *out = bmdIdleVideoOutputBlack;     return true; }
+  if (std::strcmp(s, "lastframe") == 0) { *out = bmdIdleVideoOutputLastFrame; return true; }
+  return false;
+}
+
+struct IdleResult {
+  bool found = false;
+  bool supported = false;
+  bool readOk = false;
+  bool setOk = false;
+  bool verifyOk = false;
+  int64_t currentMode = 0;
+  int64_t targetMode = 0;
+  int64_t finalMode = 0;
+  std::string name;
+  std::string error;
+};
+
+static IdleResult set_idle_one_by_index(int wantedIndex, int64_t targetMode) {
+  IdleResult r;
+  r.targetMode = targetMode;
+
+  IDeckLinkIterator* it = makeIterator();
+  if (!it) {
+    r.error = "CreateDeckLinkIteratorInstance() failed (is Desktop Video installed?)";
+    return r;
+  }
+
+  IDeckLink* dl = nullptr;
+  int idx = 0;
+
+  while (it->Next(&dl) == S_OK) {
+    if (idx == wantedIndex) {
+      r.found = true;
+
+      const char* nameC = nullptr;
+      dl->GetDisplayName(&nameC);
+      r.name = safeStr(nameC);
+
+      IDeckLinkConfiguration* cfg = nullptr;
+      if (dl->QueryInterface(IID_IDeckLinkConfiguration, (void**)&cfg) != S_OK || !cfg) {
+        r.error = "No IDeckLinkConfiguration interface";
+        dl->Release();
+        dl = nullptr;
+        break;
+      }
+
+      r.supported = true;
+
+      int64_t currentMode = 0;
+      if (cfg->GetInt(bmdDeckLinkConfigVideoOutputIdleOperation, &currentMode) != S_OK) {
+        r.error = "Cannot read bmdDeckLinkConfigVideoOutputIdleOperation";
+        cfg->Release();
+        dl->Release();
+        dl = nullptr;
+        break;
+      }
+
+      r.readOk = true;
+      r.currentMode = currentMode;
+
+      if (cfg->SetInt(bmdDeckLinkConfigVideoOutputIdleOperation, targetMode) != S_OK) {
+        r.error = "Failed to set bmdDeckLinkConfigVideoOutputIdleOperation";
+        cfg->Release();
+        dl->Release();
+        dl = nullptr;
+        break;
+      }
+
+      r.setOk = true;
+
+      // Persist if supported (not required, but useful)
+      cfg->WriteConfigurationToPreferences();
+
+      int64_t verifyMode = currentMode;
+      if (cfg->GetInt(bmdDeckLinkConfigVideoOutputIdleOperation, &verifyMode) != S_OK) {
+        r.error = "Cannot re-read idle operation for verification";
+        cfg->Release();
+        dl->Release();
+        dl = nullptr;
+        break;
+      }
+
+      r.finalMode = verifyMode;
+      r.verifyOk = (verifyMode == targetMode);
+
+      cfg->Release();
+      dl->Release();
+      dl = nullptr;
+      break;
+    }
+
+    dl->Release();
+    dl = nullptr;
+    idx++;
+  }
+
+  it->Release();
+
+  if (!r.found && r.error.empty())
+    r.error = "Index out of range";
+
+  return r;
+}
+
 static int cmd_list_json() {
   IDeckLinkIterator* it = makeIterator();
   if (!it) {
@@ -171,12 +289,17 @@ static int cmd_list_json() {
     bool supported = false;
     bool readable = false;
     bool levelA = false;
+    bool idleReadable = false;
+    int64_t idleMode = 0;
 
     IDeckLinkConfiguration* cfg = nullptr;
     if (dl->QueryInterface(IID_IDeckLinkConfiguration, (void**)&cfg) == S_OK && cfg) {
       supported = true;
       if (cfg->GetFlag(bmdDeckLinkConfigSMPTELevelAOutput, &levelA) == S_OK) {
         readable = true;
+      }
+      if (cfg->GetInt(bmdDeckLinkConfigVideoOutputIdleOperation, &idleMode) == S_OK) {
+        idleReadable = true;
       }
       cfg->Release();
     }
@@ -196,6 +319,13 @@ static int cmd_list_json() {
       std::printf(",\"level\":\"%s\",\"levelA\":%s", levelA ? "A" : "B", levelA ? "true" : "false");
     } else {
       std::printf(",\"level\":null,\"levelA\":null");
+    }
+
+    std::printf(",\"idleReadable\":%s", idleReadable ? "true" : "false");
+    if (idleReadable) {
+      std::printf(",\"idle\":\"%s\"", idleModeName(idleMode));
+    } else {
+      std::printf(",\"idle\":null");
     }
 
     std::printf("}");
@@ -298,6 +428,81 @@ static int cmd_toggle_all_json() {
   return failures == 0 ? 0 : 6;
 }
 
+static void print_idle_result_fields(const IdleResult& r, bool ok) {
+  std::printf("\"ok\":%s,", ok ? "true" : "false");
+  std::printf("\"found\":%s,", r.found ? "true" : "false");
+  std::printf("\"name\":\"%s\",", jsonEscape(r.name).c_str());
+  std::printf("\"supported\":%s,", r.supported ? "true" : "false");
+  std::printf("\"readOk\":%s,", r.readOk ? "true" : "false");
+  std::printf("\"setOk\":%s,", r.setOk ? "true" : "false");
+  std::printf("\"verifyOk\":%s,", r.verifyOk ? "true" : "false");
+
+  if (r.readOk) {
+    std::printf("\"was\":\"%s\",", idleModeName(r.currentMode));
+  } else {
+    std::printf("\"was\":null,");
+  }
+  std::printf("\"target\":\"%s\",", idleModeName(r.targetMode));
+  if (r.setOk) {
+    std::printf("\"now\":\"%s\",", idleModeName(r.finalMode));
+  } else {
+    std::printf("\"now\":null,");
+  }
+
+  std::printf("\"error\":%s", r.error.empty() ? "null" : ("\"" + jsonEscape(r.error) + "\"").c_str());
+}
+
+static int cmd_set_idle_json(int index, int64_t targetMode) {
+  IdleResult r = set_idle_one_by_index(index, targetMode);
+
+  bool ok = r.found && r.supported && r.readOk && r.setOk && r.verifyOk;
+
+  std::printf("{\"index\":%d,", index);
+  print_idle_result_fields(r, ok);
+  std::printf("}\n");
+
+  return ok ? 0 : 5;
+}
+
+static int cmd_set_idle_all_json(int64_t targetMode) {
+  // First count devices
+  IDeckLinkIterator* it = makeIterator();
+  if (!it) {
+    std::printf("{\"ok\":false,\"error\":\"CreateDeckLinkIteratorInstance() failed\"}\n");
+    return 2;
+  }
+
+  int count = 0;
+  IDeckLink* dl = nullptr;
+  while (it->Next(&dl) == S_OK) {
+    count++;
+    dl->Release();
+    dl = nullptr;
+  }
+  it->Release();
+
+  std::printf("{\"ok\":true,\"count\":%d,\"target\":\"%s\",\"results\":[",
+    count, idleModeName(targetMode));
+  bool first = true;
+  int failures = 0;
+
+  for (int i = 0; i < count; i++) {
+    IdleResult r = set_idle_one_by_index(i, targetMode);
+    bool ok = r.found && r.supported && r.readOk && r.setOk && r.verifyOk;
+    if (!ok) failures++;
+
+    if (!first) std::printf(",");
+    first = false;
+
+    std::printf("{\"index\":%d,", i);
+    print_idle_result_fields(r, ok);
+    std::printf("}");
+  }
+
+  std::printf("],\"failures\":%d,\"allOk\":%s}\n", failures, failures == 0 ? "true" : "false");
+  return failures == 0 ? 0 : 6;
+}
+
 int main(int argc, char** argv) {
   if (argc < 2) {
     printUsage(argv[0]);
@@ -312,6 +517,20 @@ int main(int argc, char** argv) {
   }
 
   if (std::strcmp(argv[1], "toggle-all-json") == 0) return cmd_toggle_all_json();
+
+  if (std::strcmp(argv[1], "set-idle-json") == 0) {
+    if (argc != 4) { printUsage(argv[0]); return 1; }
+    int64_t mode = 0;
+    if (!parseIdleMode(argv[3], &mode)) { printUsage(argv[0]); return 1; }
+    return cmd_set_idle_json(std::atoi(argv[2]), mode);
+  }
+
+  if (std::strcmp(argv[1], "set-idle-all-json") == 0) {
+    if (argc != 3) { printUsage(argv[0]); return 1; }
+    int64_t mode = 0;
+    if (!parseIdleMode(argv[2], &mode)) { printUsage(argv[0]); return 1; }
+    return cmd_set_idle_all_json(mode);
+  }
 
   printUsage(argv[0]);
   return 1;

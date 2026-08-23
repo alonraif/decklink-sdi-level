@@ -27,14 +27,14 @@ cp "${PKG_ROOT}/DEBIAN/prerm" "${STAGE_DIR}/DEBIAN/prerm"
 chmod 0644 "${STAGE_DIR}/DEBIAN/control"
 chmod 0755 "${STAGE_DIR}/DEBIAN/postinst" "${STAGE_DIR}/DEBIAN/prerm"
 
-cp "${SRC_ROOT}/sdi_level.py" "${STAGE_DIR}/opt/decklink-sdi-level/sdi_level.py"
+cp "${SRC_ROOT}/sdi_tools.py" "${STAGE_DIR}/opt/decklink-sdi-level/sdi_tools.py"
 cp "${SRC_ROOT}/decklink_level.cpp" "${STAGE_DIR}/opt/decklink-sdi-level/decklink_level.cpp"
 cp "${SRC_ROOT}/headers/"*.h "${STAGE_DIR}/opt/decklink-sdi-level/headers/"
 cp "${PKG_ROOT}/usr/share/doc/decklink-sdi-level/USER_GUIDE.md" \
   "${STAGE_DIR}/usr/share/doc/decklink-sdi-level/USER_GUIDE.md"
 
 chmod 0644 \
-  "${STAGE_DIR}/opt/decklink-sdi-level/sdi_level.py" \
+  "${STAGE_DIR}/opt/decklink-sdi-level/sdi_tools.py" \
   "${STAGE_DIR}/opt/decklink-sdi-level/decklink_level.cpp" \
   "${STAGE_DIR}/opt/decklink-sdi-level/headers/"*.h \
   "${STAGE_DIR}/usr/share/doc/decklink-sdi-level/USER_GUIDE.md"
